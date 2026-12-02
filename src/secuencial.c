@@ -1,5 +1,5 @@
 #include <stdio.h>
-#include <stdlib.h> // Necesario para atof
+#include <stdlib.h>
 #include "common.h"
 #include "catalogo.h"
 #include "resultados.h"
@@ -8,8 +8,8 @@
 
 int main(int argc, char *argv[]){
     if (argc!=3){
-        printf("Uso: %s <catalogo.csv> <XVPCA_small.csv> o <XVPCA.csv>\n", argv[0]);
-        return 1;
+        fprintf(stderr, "Uso: %s <catalogo.csv> <XVPCA_small.csv> o <XVPCA.csv>\n", argv[0]);
+        return EXIT_FAILURE;
     }
     /*
     El programa cargará el catálogo (pasado por argumento), inicializará los resultados y recorrerá
@@ -27,14 +27,17 @@ int main(int argc, char *argv[]){
         return EXIT_FAILURE;
     }
     if (resultados_init(&res, &cat) != 0){
+        catalogo_liberar(&cat);
         return EXIT_FAILURE;
     }
 
 
     FILE *fd = fopen(xvpca_csv, "r");
     if (fd == NULL) {
-        printf("Error al abrir el archivo");
-        return 1;
+        perror(xvpca_csv);
+        resultados_liberar(&res);
+        catalogo_liberar(&cat);
+        return EXIT_FAILURE;
     }    
 
     /*El fichero grande no debe cargarse entero en memoria. Se debe diferenciar los campos vacíos
@@ -43,7 +46,14 @@ int main(int argc, char *argv[]){
     entre separadores consecutivos. Si se usa conversión numérica, comprobad que consume todo
     el campo.*/
     char line[L_LINEA];
-    long n = 1;           
+    long n = 1;   /* la cabecera es la linea 1 */
+
+    /* Saltamos la cabecera "ID,FECHA,H01,...,H24". */
+    if (fgets(line, sizeof line, fd) == NULL) {
+        fprintf(stderr, "Linea 1: falta la cabecera\n");
+        goto error;
+    }
+
     while (fgets(line, sizeof line, fd)) {
         n++;
         char *f[NUM_CAMPOS + 1];
@@ -54,13 +64,16 @@ int main(int argc, char *argv[]){
         
 
         if (split_fields(line, f, NUM_CAMPOS + 1) != NUM_CAMPOS){
-            printf("%d no tiene 26 campos",n);
+            fprintf(stderr, "Linea %ld: no tiene 26 campos\n", n);
+            goto error;
         }
         if (parse_id(f[0], &id) || !catalogo_contiene(&cat, id)){
-            printf("%d ID no válido",n);
+            fprintf(stderr, "Linea %ld: ID no valido\n", n);
+            goto error;
         }
         if (parse_fecha(f[1])){
-            printf("%d fecha no válida",n);
+            fprintf(stderr, "Linea %ld: fecha no valida\n", n);
+            goto error;
         }
         
 
@@ -68,7 +81,8 @@ int main(int argc, char *argv[]){
         
         for (int h = 0; h < NUM_HORAS; h++){
             if (parse_hour(f[2 + h], &val[h], &pres[h])){
-                fallo("%d valor horario no válido",n);
+                fprintf(stderr, "Linea %ld: valor horario no valido\n", n);
+                goto error;
             }
         }
 
@@ -92,4 +106,10 @@ int main(int argc, char *argv[]){
     catalogo_liberar(&cat);
 
     return 0;
+
+error:
+    fclose(fd);
+    resultados_liberar(&res);
+    catalogo_liberar(&cat);
+    return EXIT_FAILURE;
 }
