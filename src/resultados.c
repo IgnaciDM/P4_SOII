@@ -1,4 +1,3 @@
-/* resultados.c - Guarda y actualiza las estadisticas de cada ID. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -6,8 +5,6 @@
 #include "catalogo.h"
 #include "resultados.h"
 
-/* Reserva una posicion por cada ID del catalogo y la deja vacia.
-   Devuelve 0 si todo va bien y 1 si no hay memoria. */
 int resultados_init(Resultados *r, const Catalogo *cat)
 {
     r->k = cat->k;
@@ -38,27 +35,24 @@ int resultados_init(Resultados *r, const Catalogo *cat)
     return 0;
 }
 
-/* Devuelve 1 si (fecha, hora) es anterior a (fecha_ref, hora_ref).
-   Las fechas "AAAA-MM-DD" se pueden comparar como texto con strcmp. */
+// Las fechas "AAAA-MM-DD" se pueden comparar como texto con strcmp.
 static int es_anterior(const char *fecha, int hora, const char *fecha_ref, int hora_ref)
 {
     int cmp = strcmp(fecha, fecha_ref);
 
     if (cmp < 0) {
-        return 1;               /* fecha mas antigua */
+        return 1;
     }
     if (cmp == 0 && hora < hora_ref) {
-        return 1;               /* misma fecha y hora menor */
+        return 1;
     }
     return 0;
 }
 
-/* Anota una medida presente del ID: suma un presente y actualiza minimo y maximo.
-   En caso de empate gana la fecha mas antigua y, con la misma fecha, la hora menor. */
 void resultados_actualizar(Resultados *r, long id, const char *fecha, int hora, double valor)
 {
     if (id < 0 || id >= r->k) {
-        return;                 /* ID fuera de la tabla: no se toca nada */
+        return;
     }
 
     ResultadoID *res = &r->ids[id];
@@ -66,7 +60,6 @@ void resultados_actualizar(Resultados *r, long id, const char *fecha, int hora, 
     res->tiene_filas = 1;
     res->presentes++;
 
-    /* Primera medida presente: es a la vez el minimo y el maximo. */
     if (res->tiene_extremos == 0) {
         res->min = valor;
         strcpy(res->fecha_min, fecha);
@@ -80,7 +73,7 @@ void resultados_actualizar(Resultados *r, long id, const char *fecha, int hora, 
         return;
     }
 
-    /* Minimo: valor menor, o mismo valor con fecha/hora anterior. */
+    // En caso de empate gana la fecha y hora mas antigua.
     if (valor < res->min ||
         (valor == res->min && es_anterior(fecha, hora, res->fecha_min, res->hora_min))) {
         res->min = valor;
@@ -88,7 +81,6 @@ void resultados_actualizar(Resultados *r, long id, const char *fecha, int hora, 
         res->hora_min = hora;
     }
 
-    /* Maximo: valor mayor, o mismo valor con fecha/hora anterior. */
     if (valor > res->max ||
         (valor == res->max && es_anterior(fecha, hora, res->fecha_max, res->hora_max))) {
         res->max = valor;
@@ -97,7 +89,6 @@ void resultados_actualizar(Resultados *r, long id, const char *fecha, int hora, 
     }
 }
 
-/* Anota una medida ausente (campo horario vacio) del ID. */
 void resultados_contar_ausente(Resultados *r, long id)
 {
     if (id < 0 || id >= r->k) {
@@ -108,7 +99,6 @@ void resultados_contar_ausente(Resultados *r, long id)
     r->ids[id].ausentes++;
 }
 
-/* Escribe la tabla TSV: cabecera y una fila por cada ID con alguna fila, ordenada por ID. */
 void resultados_imprimir(const Resultados *r, FILE *out)
 {
     fprintf(out, "ID\tCODI_EOI\tMAGNITUD\tUNIDAD\tMIN\tFECHA_MIN\tHORA_MIN\t"
@@ -117,7 +107,6 @@ void resultados_imprimir(const Resultados *r, FILE *out)
     for (long i = 0; i < r->k; i++) {
         const ResultadoID *res = &r->ids[i];
 
-        /* Un ID sin filas en el fichero de medidas no se imprime. */
         if (res->tiene_filas == 0) {
             continue;
         }
@@ -132,7 +121,6 @@ void resultados_imprimir(const Resultados *r, FILE *out)
                     res->min, res->fecha_min, res->hora_min,
                     res->max, res->fecha_max, res->hora_max);
         } else {
-            /* Solo ausencias: NA en minimo, maximo, fechas y horas. */
             fprintf(out, "NA\tNA\tNA\tNA\tNA\tNA\t");
         }
 
@@ -140,7 +128,6 @@ void resultados_imprimir(const Resultados *r, FILE *out)
     }
 }
 
-/* Libera la memoria reservada en resultados_init. */
 void resultados_liberar(Resultados *r)
 {
     free(r->ids);
