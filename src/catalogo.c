@@ -1,95 +1,160 @@
+#include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h> // Necesario para atof
-#include "common.h"
+#include <stdlib.h>
+#include <string.h>
 #include "catalogo.h"
-#include "resultados.h"
+#include "common.h"
 #include "parser.h"
 
+enum { CAMPOS_CATALOGO = 6 };
 
-int main(int argc, char *argv[]){
-    if (argc!=3){
-        printf("Uso: %s <catalogo.csv> <XVPCA_small.csv> o <XVPCA.csv>\n", argv[0]);
+static int cabecera_valida(char *campos[])
+{
+    static const char *const nombres[CAMPOS_CATALOGO] = {
+        "ID", "CODI_EOI", "ESTACION", "MAGNITUD", "CONTAMINANTE", "UNIDAD"
+    };
+
+    for (int i = 0; i < CAMPOS_CATALOGO; i++) {
+        if (strcmp(campos[i], nombres[i]) != 0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int ampliar_catalogo(Catalogo *cat, size_t *capacidad)
+{
+    if (*capacidad > SIZE_MAX / sizeof *cat->entradas / 2) {
         return 1;
     }
-    /*
-    El programa cargará el catálogo (pasado por argumento), inicializará los resultados y recorrerá
-    el fichero de medidas una sola vez. Por cada fila, analizará sus 24 campos horarios y actualizará
-    los extremos y contadores del ID correspondiente. Finalmente, imprimirá los resultados y
-    liberará los recursos.
-    */
-    char *catal_csv = argv[1];
-    char *xvpca_csv = argv[2];
 
-    /*
-    Catalogo cat;
-    Resultados res;
-    if (catalogo_cargar(catal_csv, &cat) != 0){
-        return EXIT_FAILURE;
-    }
-    if (resultados_init(&res, &cat) != 0){
-        return EXIT_FAILURE;
-    }
-    */
-
-    FILE *fd = fopen(xvpca_csv, "r");
-    if (fd == NULL) {
-        printf("Error al abrir el archivo");
+    size_t nueva_capacidad = *capacidad == 0 ? 16 : *capacidad * 2;
+    EntradaCatalogo *entradas = realloc(cat->entradas, nueva_capacidad * sizeof *entradas);
+    if (entradas == NULL) {
         return 1;
-    }    
-
-    /*El fichero grande no debe cargarse entero en memoria. Se debe diferenciar los campos vacíos
-    de los ceros y comprobar los límites de las estructuras. Aunque el formato esté normalizado, no
-    se debe utilizar un método que omita los campos vacíos: strtok no conserva estos campos
-    entre separadores consecutivos. Si se usa conversión numérica, comprobad que consume todo
-    el campo.*/
-    char line[L_LINEA];
-    long n = 1;           
-    while (fgets(line, sizeof line, fd)) {
-        n++;
-        char *f[NUM_CAMPOS + 1];
-        long id;
-        double val[NUM_HORAS];
-        int pres[NUM_HORAS];
-        
-        /*
-
-        if (split_fields(line, f, NUM_CAMPOS + 1) != NUM_CAMPOS){
-            printf("%d no tiene 26 campos",n);
-        }
-        if (parse_id(f[0], &id) || !catalogo_contiene(&cat, id)){
-            printf("%d ID no válido",n);
-        }
-        if (parse_fecha(f[1])){
-            printf("%d fecha no válida",n);
-        }
-        */
-
-
-        /*
-        for (int h = 0; h < NUM_HORAS; h++){
-            if (parse_hour(f[2 + h], &val[h], &pres[h])){
-                fallo("%d valor horario no válido",n);
-            }
-        }
-
-        for (int h = 0; h < NUM_HORAS; h++) {
-            if (pres[h]){
-                resultados_actualizar(&res, id, f[1], h + 1, val[h]);
-            } else{
-                resultados_contar_ausente(&res, id);
-            }
-        }
-        */
-        
-
-
     }
 
-
-    //resultados_imprimir(&res, stdout);
-    fclose(fd);
-    //resultados_liberar(&res);
-    //catalogo_liberar(&cat);
-
+    cat->entradas = entradas;
+    *capacidad = nueva_capacidad;
     return 0;
+}
+
+static int comparar_ids(const void *a, const void *b)
+{
+    const EntradaCatalogo *primera = a;
+    const EntradaCatalogo *segunda = b;
+    return (primera->id > segunda->id) - (primera->id < segunda->id);
+}
+
+int catalogo_cargar(const char *ruta, Catalogo *cat)
+{
+    *cat = (Catalogo){0};
+    FILE *f = fopen(ruta, "rb");
+    if (f == NULL) {
+        perror(ruta);
+        return 1;
+    }
+
+    char linea[L_LINEA];
+    size_t num_linea = 0;
+    size_t capacidad = 0;
+
+    while (fgets(linea, sizeof linea, f) != NULL) {
+        num_linea++;
+        if (strchr(linea, '\n') == NULL && fgetc(f) != EOF) {
+            fprintf(stderr, "%s:%zu: linea demasiado larga\n", ruta, num_linea);
+            goto error;
+        }
+
+        char *campos[CAMPOS_CATALOGO];
+        if (strpbrk(linea, "\"\t") != NULL ||
+            split_fields(linea, campos, CAMPOS_CATALOGO) != CAMPOS_CATALOGO) {
+            fprintf(stderr, "%s:%zu: se esperaban seis campos CSV sin comillas ni tabuladores\n",
+                    ruta, num_linea);
+            goto error;
+        }
+
+        if (num_linea == 1) {
+            if (!cabecera_valida(campos)) {
+                fprintf(stderr, "%s:1: cabecera del catalogo no valida\n", ruta);
+                goto error;
+            }
+            continue;
+        }
+
+        long id;
+        long magnitud;
+        if (parse_id(campos[0], &id) != 0 || id < 0 ||
+            parse_id(campos[3], &magnitud) != 0 || magnitud < INT_MIN || magnitud > INT_MAX) {
+            fprintf(stderr, "%s:%zu: ID o MAGNITUD no valido\n", ruta, num_linea);
+            goto error;
+        }
+
+        if (cat->k == LONG_MAX ||
+            ((size_t)cat->k == capacidad && ampliar_catalogo(cat, &capacidad) != 0)) {
+            fprintf(stderr, "%s:%zu: no hay memoria para el catalogo\n", ruta, num_linea);
+            goto error;
+        }
+
+        /* Las comas ya son terminadores nulos. Se conserva todo en un bloque. */
+        size_t longitud = (size_t)(campos[5] - campos[1]) + strlen(campos[5]) + 1;
+        char *texto = malloc(longitud);
+        if (texto == NULL) {
+            fprintf(stderr, "%s:%zu: no hay memoria para el catalogo\n", ruta, num_linea);
+            goto error;
+        }
+        memcpy(texto, campos[1], longitud);
+
+        cat->entradas[cat->k++] = (EntradaCatalogo){
+            .id = id,
+            .codi_eoi = texto,
+            .estacion = texto + (campos[2] - campos[1]),
+            .magnitud = (int)magnitud,
+            .contaminante = texto + (campos[4] - campos[1]),
+            .unidad = texto + (campos[5] - campos[1]),
+            .texto = texto
+        };
+    }
+
+    if (ferror(f)) {
+        fprintf(stderr, "%s:%zu: error al leer el catalogo\n", ruta, num_linea + 1);
+        goto error;
+    }
+    if (num_linea == 0) {
+        fprintf(stderr, "%s:1: falta la cabecera del catalogo\n", ruta);
+        goto error;
+    }
+
+    if (cat->k > 1) {
+        qsort(cat->entradas, (size_t)cat->k, sizeof *cat->entradas, comparar_ids);
+    }
+    for (long i = 0; i < cat->k; i++) {
+        if (cat->entradas[i].id != i) {
+            fprintf(stderr, "%s: los IDs deben ser unicos y consecutivos desde 0\n", ruta);
+            goto error;
+        }
+    }
+
+    fclose(f);
+    return 0;
+
+error:
+    fclose(f);
+    catalogo_liberar(cat);
+    return 1;
+}
+
+int catalogo_contiene(const Catalogo *cat, long id)
+{
+    return id >= 0 && id < cat->k;
+}
+
+void catalogo_liberar(Catalogo *cat)
+{
+    for (long i = 0; i < cat->k; i++) {
+        free(cat->entradas[i].texto);
+    }
+    free(cat->entradas);
+    *cat = (Catalogo){0};
 }
