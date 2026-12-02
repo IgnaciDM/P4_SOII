@@ -1,0 +1,16 @@
+P4 - Version secuencial
+
+Desde la carpeta src, compila con:
+
+    make
+
+Si la carpeta data esta junto a src, ejecuta:
+
+    ./secuencial ../data/catalogo.csv ../data/XVPCA_small.csv
+
+Para analizar el fichero completo, cambia XVPCA_small.csv por XVPCA.csv.
+Si los CSV estan en otra carpeta, indica sus rutas como argumentos.
+El programa escribe la tabla de resultados en la terminal.
+
+Usa make debug para compilar con informacion de depuracion y make clean
+para borrar los archivos generados al compilar.
