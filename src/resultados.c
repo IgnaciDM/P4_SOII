@@ -5,8 +5,10 @@
 #include "catalogo.h"
 #include "resultados.h"
 
-int resultados_init(Resultados *r, const Catalogo *cat)
-{
+int resultados_init(Resultados *r, const Catalogo *cat){
+    /*Esta función inicializa la estructura Resultados
+     reservando memoria para un arreglo paralelo al catálogo (r->ids)
+     y poniendo todos sus contadores y métricas a cero.*/
     r->k = cat->k;
     r->cat = cat;
 

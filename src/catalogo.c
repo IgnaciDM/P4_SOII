@@ -25,10 +25,12 @@ static int cabecera_valida(char *campos[])
 
 static int ampliar_catalogo(Catalogo *cat, size_t *capacidad)
 {
+    // Comprueba si duplicar la capacidad actual superaría el límite máximo de memoria direccionable 
     if (*capacidad > SIZE_MAX / sizeof *cat->entradas / 2) {
         return 1;
     }
 
+    //Si se acaba de crear cap==0 asignamos 16 entradas de lo contrario multiplicamos su capacidad por 2
     size_t nueva_capacidad = *capacidad == 0 ? 16 : *capacidad * 2;
     EntradaCatalogo *entradas = realloc(cat->entradas, nueva_capacidad * sizeof *entradas);
     if (entradas == NULL) {
@@ -70,8 +72,7 @@ int catalogo_cargar(const char *ruta, Catalogo *cat)
         char *campos[CAMPOS_CATALOGO];
         if (strpbrk(linea, "\"\t") != NULL ||
             split_fields(linea, campos, CAMPOS_CATALOGO) != CAMPOS_CATALOGO) {
-            fprintf(stderr, "%s:%zu: se esperaban seis campos CSV sin comillas ni tabuladores\n",
-                    ruta, num_linea);
+            fprintf(stderr, "%s:%zu: se esperaban seis campos CSV sin comillas ni tabuladores\n",ruta, num_linea);
             goto error;
         }
 
@@ -98,13 +99,16 @@ int catalogo_cargar(const char *ruta, Catalogo *cat)
         }
 
         /* Las comas ya son terminadores nulos. Se conserva todo en un bloque. */
+
+        //calculamos la longitud de todo el bloque en bytes +1 caracter nulo \0 final
         size_t longitud = (size_t)(campos[5] - campos[1]) + strlen(campos[5]) + 1;
         char *texto = malloc(longitud);
         if (texto == NULL) {
             fprintf(stderr, "%s:%zu: no hay memoria para el catalogo\n", ruta, num_linea);
             goto error;
         }
-        memcpy(texto, campos[1], longitud);
+        memcpy(texto, campos[1], longitud); //Copia de golpe todos los bytes desde el inicio de campos[1] hasta el \0 final de campos[5]
+        //usamos memcpy porque cada campo esta separado por \0 por tanto strcpy se pararia en el primer campo 
 
         cat->entradas[cat->k++] = (EntradaCatalogo){
             .id = id,
@@ -129,6 +133,8 @@ int catalogo_cargar(const char *ruta, Catalogo *cat)
     if (cat->k > 1) {
         qsort(cat->entradas, (size_t)cat->k, sizeof *cat->entradas, comparar_ids);
     }
+
+    //id=1 pos=1 | id=2 pos 2 ....
     for (long i = 0; i < cat->k; i++) {
         if (cat->entradas[i].id != i) {
             fprintf(stderr, "%s: los IDs deben ser unicos y consecutivos desde 0\n", ruta);
@@ -146,7 +152,7 @@ error:
 }
 
 int catalogo_contiene(const Catalogo *cat, long id)
-{
+{  
     return id >= 0 && id < cat->k;
 }
 

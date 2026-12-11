@@ -56,7 +56,7 @@ int main(int argc, char *argv[]){
 
     while (fgets(line, sizeof line, fd)) {
         n++;
-        char *f[NUM_CAMPOS + 1];
+        char *f[NUM_CAMPOS + 1]; //Aumentamos +1 de esta forma detectamos si se ha pasado de columnas (piensa que asi detectamos si de repente pedimos 26 y aparecen 25 faltan si detecta 27 sobra)
         long id;
         double val[NUM_HORAS];
         int pres[NUM_HORAS];
