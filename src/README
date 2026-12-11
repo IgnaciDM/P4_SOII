@@ -1,16 +1,36 @@
-P4 - Version secuencial
+P4 - Análisis concurrente de medidas de calidad del aire
 
-Desde la carpeta src, compila con:
+Organización del código
+
+    parte1_secuencial/   Lectura y procesamiento secuencial.
+    parte2_concurrente/  Lectura compartida (paralelo) y monitor (prodcons).
+    comun/               Catálogo, análisis de filas y resultados de las tres versiones.
+    tests/               CSV pequeños de prueba y catálogo reducido.
+
+En parte2_concurrente, concurrente.c y concurrente.h contienen el código de
+bloques y protección de resultados que comparten paralelo y prodcons.
+El mutex del fichero está en paralelo.c y el monitor en prodcons.c.
+
+Compilación en la máquina virtual Linux de la asignatura, desde src:
 
     make
 
-Si la carpeta data esta junto a src, ejecuta:
+make compila las tres versiones con -O2. Las versiones con hilos usan
+-pthread. make debug recompila las tres con -g y conserva -O2.
+make clean borra los tres ejecutables y los archivos objeto.
+
+Ejemplos con la carpeta data junto a src:
 
     ./secuencial ../data/catalogo.csv ../data/XVPCA_small.csv
+    ./paralelo   ../data/catalogo.csv ../data/XVPCA_small.csv 2 10
+    ./prodcons   ../data/catalogo.csv ../data/XVPCA_small.csv 2 10 2
 
-Para analizar el fichero completo, cambia XVPCA_small.csv por XVPCA.csv.
-Si los CSV estan en otra carpeta, indica sus rutas como argumentos.
-El programa escribe la tabla de resultados en la terminal.
+En paralelo, H es el número de trabajadores que leen el fichero compartido.
+En prodcons, H es el número de consumidores y el hilo principal es el único
+productor. N indica el máximo de filas por bloque y B la capacidad del
+búfer en bloques. H, N y B deben ser enteros positivos.
 
-Usa make debug para compilar con informacion de depuracion y make clean
-para borrar los archivos generados al compilar.
+Para analizar el fichero completo, sustituye XVPCA_small.csv por XVPCA.csv.
+Las tres versiones escriben el mismo TSV en stdout y los diagnósticos en
+stderr. Para comprobar la equivalencia, redirige cada salida a un fichero
+y compárala con la del secuencial mediante diff.

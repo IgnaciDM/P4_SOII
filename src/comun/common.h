@@ -1,4 +1,4 @@
-/* common.h - Constantes compartidas por todos los módulos (secuencial). */
+/* common.h - Constantes compartidas por las tres versiones. */
 #ifndef COMMON_H
 #define COMMON_H
 
