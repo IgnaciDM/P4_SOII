@@ -51,8 +51,7 @@ int bloque_init(Bloque *bloque, size_t capacidad)
     return 0;
 }
 
-void bloque_leer(Bloque *bloque, FILE *archivo, size_t capacidad)
-{
+void bloque_leer(Bloque *bloque, FILE *archivo, size_t capacidad){
     bloque->nelems = 0;
     if (ferror(archivo)) {
         return;
@@ -96,8 +95,7 @@ void compartidos_liberar(ResultadosCompartidos *compartidos)
     resultados_liberar(&compartidos->datos);
 }
 
-int bloque_procesar(Bloque *bloque, const Catalogo *cat, ResultadosCompartidos *compartidos)
-{
+int bloque_procesar(Bloque *bloque, const Catalogo *cat, ResultadosCompartidos *compartidos){
     for (size_t i = 0; i < bloque->nelems; i++) {
         Medida medida;
         const char *error = medida_analizar(bloque->lineas[i], cat, &medida);

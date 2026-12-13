@@ -16,8 +16,7 @@ typedef struct {
     int fallo;
 } Trabajador;
 
-static void lector_tomar(Lector *lector, Bloque *bloque)
-{
+static void lector_tomar(Lector *lector, Bloque *bloque){
     pthread_mutex_lock(&lector->mutex);
     bloque_leer(bloque, lector->archivo, lector->filas_por_bloque);
     pthread_mutex_unlock(&lector->mutex);

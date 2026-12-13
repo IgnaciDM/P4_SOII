@@ -40,12 +40,10 @@ const char *medida_analizar(char *linea, const Catalogo *cat, Medida *medida)
     return NULL;
 }
 
-void medida_aplicar(const Medida *medida, Resultados *resultados)
-{
+void medida_aplicar(const Medida *medida, Resultados *resultados){
     for (int h = 0; h < NUM_HORAS; h++) {
         if (medida->presentes[h]) {
-            resultados_actualizar(resultados, medida->id, medida->fecha,
-                                   h + 1, medida->valores[h]);
+            resultados_actualizar(resultados, medida->id, medida->fecha,h + 1, medida->valores[h]);
         } else {
             resultados_contar_ausente(resultados, medida->id);
         }
