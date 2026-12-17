@@ -30,6 +30,29 @@ static void monitor_liberar_bloques(Monitor *monitor, size_t reservados)
     free(monitor->bloques);
 }
 
+static int monitor_init_sincronizacion(Monitor *monitor)
+{
+    int error = pthread_mutex_init(&monitor->mutex, NULL);
+    if (error != 0) {
+        error_pthread("Mutex del buffer", error);
+        return 1;
+    }
+    error = pthread_cond_init(&monitor->hay_datos, NULL);
+    if (error != 0) {
+        error_pthread("Condicion de datos", error);
+        pthread_mutex_destroy(&monitor->mutex);
+        return 1;
+    }
+    error = pthread_cond_init(&monitor->hay_espacio, NULL);
+    if (error != 0) {
+        error_pthread("Condicion de espacio", error);
+        pthread_cond_destroy(&monitor->hay_datos);
+        pthread_mutex_destroy(&monitor->mutex);
+        return 1;
+    }
+    return 0;
+}
+
 static int monitor_init(Monitor *monitor, size_t capacidad, size_t filas_por_bloque)
 {
     *monitor = (Monitor){.capacidad = capacidad};
@@ -39,37 +62,18 @@ static int monitor_init(Monitor *monitor, size_t capacidad, size_t filas_por_blo
         return 1;
     }
 
-    size_t reservados = 0;
-    for (; reservados < capacidad; reservados++) {
-        if (bloque_init(&monitor->bloques[reservados], filas_por_bloque)) {
-            goto error_bloques;
+    for (size_t i = 0; i < capacidad; i++) {
+        if (bloque_init(&monitor->bloques[i], filas_por_bloque)) {
+            monitor_liberar_bloques(monitor, i);
+            return 1;
         }
     }
 
-    int error = pthread_mutex_init(&monitor->mutex, NULL);
-    if (error != 0) {
-        error_pthread("Mutex del buffer", error);
-        goto error_bloques;
-    }
-    error = pthread_cond_init(&monitor->hay_datos, NULL);
-    if (error != 0) {
-        error_pthread("Condicion de datos", error);
-        goto error_mutex;
-    }
-    error = pthread_cond_init(&monitor->hay_espacio, NULL);
-    if (error != 0) {
-        error_pthread("Condicion de espacio", error);
-        goto error_datos;
+    if (monitor_init_sincronizacion(monitor)) {
+        monitor_liberar_bloques(monitor, capacidad);
+        return 1;
     }
     return 0;
-
-error_datos:
-    pthread_cond_destroy(&monitor->hay_datos);
-error_mutex:
-    pthread_mutex_destroy(&monitor->mutex);
-error_bloques:
-    monitor_liberar_bloques(monitor, reservados);
-    return 1;
 }
 
 static void monitor_insertar(Monitor *monitor, Bloque *bloque)

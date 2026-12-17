@@ -49,15 +49,8 @@ static int comparar_ids(const void *a, const void *b)
     return (primera->id > segunda->id) - (primera->id < segunda->id);
 }
 
-int catalogo_cargar(const char *ruta, Catalogo *cat)
+static int catalogo_leer(FILE *f, const char *ruta, Catalogo *cat)
 {
-    *cat = (Catalogo){0};
-    FILE *f = fopen(ruta, "rb");
-    if (f == NULL) {
-        perror(ruta);
-        return 1;
-    }
-
     char linea[L_LINEA];
     size_t num_linea = 0;
     size_t capacidad = 0;
@@ -66,20 +59,20 @@ int catalogo_cargar(const char *ruta, Catalogo *cat)
         num_linea++;
         if (strchr(linea, '\n') == NULL && fgetc(f) != EOF) {
             fprintf(stderr, "%s:%zu: linea demasiado larga\n", ruta, num_linea);
-            goto error;
+            return 1;
         }
 
         char *campos[CAMPOS_CATALOGO];
         if (strpbrk(linea, "\"\t") != NULL ||
             split_fields(linea, campos, CAMPOS_CATALOGO) != CAMPOS_CATALOGO) {
             fprintf(stderr, "%s:%zu: se esperaban seis campos CSV sin comillas ni tabuladores\n",ruta, num_linea);
-            goto error;
+            return 1;
         }
 
         if (num_linea == 1) {
             if (!cabecera_valida(campos)) {
                 fprintf(stderr, "%s:1: cabecera del catalogo no valida\n", ruta);
-                goto error;
+                return 1;
             }
             continue;
         }
@@ -89,13 +82,13 @@ int catalogo_cargar(const char *ruta, Catalogo *cat)
         if (parse_id(campos[0], &id) != 0 || id < 0 ||
             parse_id(campos[3], &magnitud) != 0 || magnitud < INT_MIN || magnitud > INT_MAX) {
             fprintf(stderr, "%s:%zu: ID o MAGNITUD no valido\n", ruta, num_linea);
-            goto error;
+            return 1;
         }
 
         if (cat->k == LONG_MAX ||
             ((size_t)cat->k == capacidad && ampliar_catalogo(cat, &capacidad) != 0)) {
             fprintf(stderr, "%s:%zu: no hay memoria para el catalogo\n", ruta, num_linea);
-            goto error;
+            return 1;
         }
 
         /* Las comas ya son terminadores nulos. Se conserva todo en un bloque. */
@@ -105,7 +98,7 @@ int catalogo_cargar(const char *ruta, Catalogo *cat)
         char *texto = malloc(longitud);
         if (texto == NULL) {
             fprintf(stderr, "%s:%zu: no hay memoria para el catalogo\n", ruta, num_linea);
-            goto error;
+            return 1;
         }
         memcpy(texto, campos[1], longitud); //Copia de golpe todos los bytes desde el inicio de campos[1] hasta el \0 final de campos[5]
         //usamos memcpy porque cada campo esta separado por \0 por tanto strcpy se pararia en el primer campo 
@@ -123,11 +116,11 @@ int catalogo_cargar(const char *ruta, Catalogo *cat)
 
     if (ferror(f)) {
         fprintf(stderr, "%s:%zu: error al leer el catalogo\n", ruta, num_linea + 1);
-        goto error;
+        return 1;
     }
     if (num_linea == 0) {
         fprintf(stderr, "%s:1: falta la cabecera del catalogo\n", ruta);
-        goto error;
+        return 1;
     }
 
     if (cat->k > 1) {
@@ -138,17 +131,28 @@ int catalogo_cargar(const char *ruta, Catalogo *cat)
     for (long i = 0; i < cat->k; i++) {
         if (cat->entradas[i].id != i) {
             fprintf(stderr, "%s: los IDs deben ser unicos y consecutivos desde 0\n", ruta);
-            goto error;
+            return 1;
         }
     }
 
-    fclose(f);
     return 0;
+}
 
-error:
+int catalogo_cargar(const char *ruta, Catalogo *cat)
+{
+    *cat = (Catalogo){0};
+    FILE *f = fopen(ruta, "rb");
+    if (f == NULL) {
+        perror(ruta);
+        return 1;
+    }
+
+    int fallo = catalogo_leer(f, ruta, cat);
     fclose(f);
-    catalogo_liberar(cat);
-    return 1;
+    if (fallo) {
+        catalogo_liberar(cat);
+    }
+    return fallo;
 }
 
 int catalogo_contiene(const Catalogo *cat, long id)
